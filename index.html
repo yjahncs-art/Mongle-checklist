@@ -1177,8 +1177,9 @@
     }
     function defaultState() {
       return {
-        version: 2,
-        categories: ["일상", "업무", "개인"],
+        version: 3,
+        categories: ["일상", "업무", "개인", "운동"],
+        addedExerciseCatV1: true,
         routines: [],
         templates: [],
         tasks: [],
@@ -1186,7 +1187,11 @@
       };
     }
     function normalizeState(s) {
-      if (!s.categories || !s.categories.length) s.categories = ["일상", "업무", "개인"];
+      if (!s.categories || !s.categories.length) s.categories = ["일상", "업무", "개인", "운동"];
+      if (!s.addedExerciseCatV1) {
+        if (!s.categories.includes("운동")) s.categories.push("운동");
+        s.addedExerciseCatV1 = true;
+      }
       if (!s.routines) s.routines = [];
       if (!s.templates) s.templates = [];
       if (!s.tasks) s.tasks = [];
