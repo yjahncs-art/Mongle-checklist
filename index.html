@@ -1199,11 +1199,12 @@
       s.routines.forEach(r => {
         if (!Array.isArray(r.days) || !r.days.length) r.days = [0, 1, 2, 3, 4, 5, 6];
       });
-      s.tasks.forEach(t => {
+      s.tasks.forEach((t, i) => {
         if (!Array.isArray(t.subtasks)) t.subtasks = [];
         if (typeof t.memo !== "string") t.memo = "";
         if (!t.slot) t.slot = "상관없음";
         if (typeof t.starred !== "boolean") t.starred = false;
+        if (typeof t.order !== "number") t.order = i;
       });
       return s;
     }
@@ -1392,6 +1393,24 @@
       });
     }
 
+    function moveInArray(arr, fromIdx, toIdx) {
+      if (toIdx < 0 || toIdx >= arr.length) return false;
+      const [moved] = arr.splice(fromIdx, 1);
+      arr.splice(toIdx, 0, moved);
+      return true;
+    }
+
+    function swapTaskOrder(list, idx, delta) {
+      const target = idx + delta;
+      if (target < 0 || target >= list.length) return;
+      list.forEach((it, i) => { it.order = i; });
+      const tmp = list[idx].order;
+      list[idx].order = list[target].order;
+      list[target].order = tmp;
+      persist();
+      renderAll();
+    }
+
     function buildTaskRow(item, opts = {}) {
       const row = document.createElement("div");
       row.className = "task-item" + (item.done ? " done" : "");
@@ -1416,6 +1435,7 @@
           </div>
         </div>
         <div class="task-actions">
+          ${opts.reorder ? `<button class="mini-btn" data-act="up" aria-label="위로" style="padding:0 7px;${opts.isFirst ? "opacity:.3;" : ""}">↑</button><button class="mini-btn" data-act="down" aria-label="아래로" style="padding:0 7px;${opts.isLast ? "opacity:.3;" : ""}">↓</button>` : ""}
           <button class="star-btn ${item.starred ? "on" : ""}" aria-label="중요">${item.starred ? "★" : "☆"}</button>
           ${!item.done && !opts.hideTomorrow ? `<button class="mini-btn move" data-act="tomorrow">내일</button>` : ""}
         </div>
@@ -1430,6 +1450,12 @@
         await persist();
         renderAll();
       };
+      if (opts.onMove) {
+        const upB = row.querySelector('[data-act="up"]');
+        const dnB = row.querySelector('[data-act="down"]');
+        if (upB) upB.onclick = () => opts.onMove(-1);
+        if (dnB) dnB.onclick = () => opts.onMove(1);
+      }
       row.querySelector(".task-body").onclick = () => openDetailSheet(item.id);
       const tmv = row.querySelector('[data-act="tomorrow"]');
       if (tmv) {
@@ -1498,6 +1524,9 @@
       const filtered = selectedCat === "전체" ? dayTasks : dayTasks.filter(x => x.cat === selectedCat);
       const slotOrder = { "오전": 1, "오후": 2, "저녁": 3, "상관없음": 4 };
       const openItems = filtered.filter(x => !x.done).sort((a, b) => {
+        const ao = typeof a.order === "number" ? a.order : 9999;
+        const bo = typeof b.order === "number" ? b.order : 9999;
+        if (ao !== bo) return ao - bo;
         if (a.starred !== b.starred) return a.starred ? -1 : 1;
         return (slotOrder[a.slot] || 4) - (slotOrder[b.slot] || 4);
       });
@@ -1512,7 +1541,12 @@
       } else if (openItems.length === 0) {
         openEl.innerHTML = `<div class="empty-state"><div class="empty-emoji">🎉</div>오늘 할 일을 모두 끝냈어요!</div>`;
       } else {
-        openItems.forEach(item => openEl.appendChild(buildTaskRow(item)));
+        openItems.forEach((item, idx) => openEl.appendChild(buildTaskRow(item, {
+          reorder: openItems.length > 1,
+          isFirst: idx === 0,
+          isLast: idx === openItems.length - 1,
+          onMove: delta => swapTaskOrder(openItems, idx, delta)
+        })));
       }
 
       const doneToggle = document.getElementById("doneToggleBtn");
@@ -1690,8 +1724,10 @@
         tpl.items.forEach((it, idx) => {
           const r = document.createElement("div");
           r.className = "tpl-item-row";
-          r.innerHTML = `<span>${escapeHtml(it)}</span><button class="mini-btn del" style="height:26px;">×</button>`;
-          r.querySelector("button").onclick = async () => {
+          r.innerHTML = `<span style="flex:1;min-width:0;">${escapeHtml(it)}</span><div style="display:flex;gap:3px;flex:0 0 auto;"><button class="mini-btn" data-m="up" style="height:26px;padding:0 7px;${idx === 0 ? "opacity:.3;" : ""}">↑</button><button class="mini-btn" data-m="dn" style="height:26px;padding:0 7px;${idx === tpl.items.length - 1 ? "opacity:.3;" : ""}">↓</button><button class="mini-btn del" data-m="del" style="height:26px;">×</button></div>`;
+          r.querySelector('[data-m="up"]').onclick = async () => { if (moveInArray(tpl.items, idx, idx - 1)) { await persist(); renderTemplates(); } };
+          r.querySelector('[data-m="dn"]').onclick = async () => { if (moveInArray(tpl.items, idx, idx + 1)) { await persist(); renderTemplates(); } };
+          r.querySelector('[data-m="del"]').onclick = async () => {
             tpl.items.splice(idx, 1);
             await persist();
             renderTemplates();
@@ -1748,7 +1784,7 @@
         listEl.innerHTML = `<div class="empty-state">아직 반복 루틴이 없어요.<br/>매일·평일·주말 등 요일을 골라 등록해 보세요.</div>`;
       } else {
         listEl.innerHTML = "";
-        state.routines.forEach(r => {
+        state.routines.forEach((r, idx) => {
           const row = document.createElement("div");
           row.className = "task-item";
           row.innerHTML = `
@@ -1759,9 +1795,15 @@
                 <span class="tag">${escapeHtml(r.cat || "일상")}</span>
               </div>
             </div>
-            <button class="mini-btn del">삭제</button>
+            <div style="display:flex;gap:4px;flex:0 0 auto;">
+              <button class="mini-btn" data-m="up" style="padding:0 7px;${idx === 0 ? "opacity:.3;" : ""}">↑</button>
+              <button class="mini-btn" data-m="dn" style="padding:0 7px;${idx === state.routines.length - 1 ? "opacity:.3;" : ""}">↓</button>
+              <button class="mini-btn del" data-m="del">삭제</button>
+            </div>
           `;
-          row.querySelector("button").onclick = async () => {
+          row.querySelector('[data-m="up"]').onclick = async () => { if (moveInArray(state.routines, idx, idx - 1)) { await persist(); renderRoutines(); } };
+          row.querySelector('[data-m="dn"]').onclick = async () => { if (moveInArray(state.routines, idx, idx + 1)) { await persist(); renderRoutines(); } };
+          row.querySelector('[data-m="del"]').onclick = async () => {
             state.routines = state.routines.filter(x => x.id !== r.id);
             await persist();
             renderRoutines();
