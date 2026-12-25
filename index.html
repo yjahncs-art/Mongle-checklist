@@ -1076,6 +1076,11 @@
       <input id="detailTitle" class="field" type="text" placeholder="할 일 이름" />
       <div class="chip-strip" id="detailSlotStrip" style="padding-top:0; margin-bottom:10px;"></div>
       <div class="chip-strip" id="detailCatStrip" style="padding-top:0; margin-bottom:10px;"></div>
+      <div class="section-head" style="margin-bottom:4px;">
+        <div class="section-title" style="font-size:13px;">소요시간 (분)</div>
+      </div>
+      <div class="chip-strip" id="detailDurStrip" style="padding-top:0; margin-bottom:8px;"></div>
+      <input id="detailDurInput" class="field" type="number" inputmode="numeric" min="0" placeholder="직접 입력 (예: 20)" />
       <textarea id="detailMemo" class="textarea-field" placeholder="간단한 메모나 참고 링크"></textarea>
 
       <div class="section-head" style="margin-top:6px;">
@@ -1233,6 +1238,7 @@
         if (!t.slot) t.slot = "상관없음";
         if (typeof t.starred !== "boolean") t.starred = false;
         if (typeof t.order !== "number") t.order = i;
+        if (typeof t.duration !== "number") t.duration = 0;
       });
       return s;
     }
@@ -1447,6 +1453,15 @@
       renderAll();
     }
 
+    function formatDuration(mins) {
+      const m = Number(mins) || 0;
+      if (m <= 0) return "";
+      if (m < 60) return `${m}분`;
+      const h = Math.floor(m / 60);
+      const r = m % 60;
+      return r ? `${h}시간 ${r}분` : `${h}시간`;
+    }
+
     function buildTaskRow(item, opts = {}) {
       const row = document.createElement("div");
       const ccc = cardCatClass(item.cat || "일상");
@@ -1464,6 +1479,7 @@
           ${item.memo ? `<div class="task-memo-preview">${escapeHtml(item.memo)}</div>` : ""}
           <div class="task-tags">
             <span class="tag ${catClass(item.cat || "일상")}">${escapeHtml(item.cat || "일상")}</span>
+            ${item.duration > 0 ? `<span class="tag">⏱ ${formatDuration(item.duration)}</span>` : ""}
             ${item.slot && item.slot !== "상관없음" ? `<span class="tag">${escapeHtml(item.slot)}</span>` : ""}
             ${subTotal ? `<span class="tag sub">세부 ${subDone}/${subTotal}</span>` : ""}
             ${item.carryCount ? `<span class="tag carry">이월 ${item.carryCount}회</span>` : ""}
@@ -1525,8 +1541,9 @@
       const total = dayTasks.length;
       const pct = total ? Math.round((doneCount / total) * 100) : 0;
 
+      const remainMins = dayTasks.filter(x => !x.done).reduce((sum, x) => sum + (Number(x.duration) || 0), 0);
       document.getElementById("summaryDone").innerHTML = `${doneCount}<span>/ ${total} 완료</span>`;
-      document.getElementById("summaryPct").textContent = `${pct}%`;
+      document.getElementById("summaryPct").textContent = remainMins > 0 ? `${pct}% · ${formatDuration(remainMins)} 남음` : `${pct}%`;
       document.getElementById("progressFill").style.width = `${pct}%`;
 
       const carry = getCarryItems();
@@ -1894,6 +1911,7 @@
       editingTaskId = taskId;
       document.getElementById("detailTitle").value = item.title;
       document.getElementById("detailMemo").value = item.memo || "";
+      document.getElementById("detailDurInput").value = item.duration > 0 ? String(item.duration) : "";
       renderDetailChips(item);
       renderDetailSubs(item);
       document.getElementById("detailSheet").classList.remove("hidden");
@@ -1917,6 +1935,19 @@
         b.textContent = c;
         b.onclick = () => { item.cat = c; renderDetailChips(item); };
         catWrap.appendChild(b);
+      });
+      const durWrap = document.getElementById("detailDurStrip");
+      durWrap.innerHTML = "";
+      [0, 5, 10, 15, 30, 60].forEach(mins => {
+        const b = document.createElement("button");
+        b.className = "chip" + ((Number(item.duration) || 0) === mins ? " active" : "");
+        b.textContent = mins === 0 ? "없음" : `${mins}분`;
+        b.onclick = () => {
+          item.duration = mins;
+          document.getElementById("detailDurInput").value = mins > 0 ? String(mins) : "";
+          renderDetailChips(item);
+        };
+        durWrap.appendChild(b);
       });
     }
     function renderDetailSubs(item) {
@@ -2041,6 +2072,7 @@
           title: item.title,
           cat: item.cat || "일상",
           slot: item.slot || "상관없음",
+          duration: Number(item.duration) || 0,
           starred: !!item.starred,
           memo: item.memo || "",
           subtasks: (item.subtasks || []).map(st => ({ id: uid(), title: st.title, done: false })),
@@ -2173,6 +2205,8 @@
       if (!item) return;
       const t = document.getElementById("detailTitle").value.trim();
       if (t) item.title = t;
+      const dVal = parseInt(document.getElementById("detailDurInput").value, 10);
+      item.duration = Number.isFinite(dVal) && dVal > 0 ? dVal : 0;
       item.memo = document.getElementById("detailMemo").value.trim();
       await persist();
       dSheet.classList.add("hidden");
