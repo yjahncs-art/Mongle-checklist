@@ -894,6 +894,10 @@
         <div class="section-title">할 일 목록</div>
         <div id="filterInfo" class="section-sub"></div>
       </div>
+      <div class="chip-strip" style="padding-top:0; margin-bottom:10px;">
+        <button id="copyFromPrevBtn" class="chip tpl">↩ 어제 리스트 가져오기</button>
+        <button id="copyToNextBtn" class="chip tpl">내일로 전체 복사 ↪</button>
+      </div>
       <div id="todayOpenList" class="task-list"></div>
       <button id="doneToggleBtn" class="done-toggle hidden">
         <span id="doneToggleLabel">완료한 일</span>
@@ -944,7 +948,10 @@
       </div>
       <div class="section-head">
         <div id="calSelectedTitle" class="section-title"></div>
-        <button id="goSelectedDateBtn" class="mini-btn move">이 날짜 열기</button>
+        <div style="display:flex; gap:6px;">
+          <button id="copyCalToTodayBtn" class="mini-btn blue">오늘로 복사</button>
+          <button id="goSelectedDateBtn" class="mini-btn move">이 날짜 열기</button>
+        </div>
       </div>
       <div id="calDayList" class="task-list"></div>
     </section>
@@ -1925,6 +1932,66 @@
       calMonth = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, "0")}`;
       renderCalendar();
     };
+    function copyDayItems(fromDate, toDate) {
+      const src = state.tasks.filter(x => x.date === fromDate && !x.dismissed);
+      if (!src.length) {
+        showToast(`${formatKoreanDate(fromDate)}에 복사할 할 일이 없어요`);
+        return 0;
+      }
+      const existingTitles = new Set(
+        state.tasks.filter(x => x.date === toDate && !x.dismissed).map(x => x.title.trim())
+      );
+      const addedIds = [];
+      src.forEach(item => {
+        const key = item.title.trim();
+        if (existingTitles.has(key)) return;
+        const newId = uid();
+        state.tasks.push({
+          id: newId,
+          date: toDate,
+          title: item.title,
+          cat: item.cat || "일상",
+          slot: item.slot || "상관없음",
+          starred: !!item.starred,
+          memo: item.memo || "",
+          subtasks: (item.subtasks || []).map(st => ({ id: uid(), title: st.title, done: false })),
+          done: false,
+          carryCount: 0,
+          fromRoutine: false,
+          dismissed: false
+        });
+        existingTitles.add(key);
+        addedIds.push(newId);
+      });
+      if (!addedIds.length) {
+        showToast("이미 같은 항목이 모두 들어 있어요");
+        return 0;
+      }
+      persist();
+      renderAll();
+      showToast(`${addedIds.length}건을 복사했어요`, async () => {
+        state.tasks = state.tasks.filter(x => !addedIds.includes(x.id));
+        await persist();
+        renderAll();
+      });
+      return addedIds.length;
+    }
+
+    document.getElementById("copyFromPrevBtn").onclick = () => {
+      copyDayItems(addDays(selectedDate, -1), selectedDate);
+    };
+    document.getElementById("copyToNextBtn").onclick = () => {
+      copyDayItems(selectedDate, addDays(selectedDate, 1));
+    };
+    document.getElementById("copyCalToTodayBtn").onclick = () => {
+      const t = todayStr();
+      const n = copyDayItems(selectedDate, t);
+      if (n > 0) {
+        selectedDate = t;
+        switchTab("today");
+      }
+    };
+
     document.getElementById("goSelectedDateBtn").onclick = () => { ensureRoutinesForDate(selectedDate); switchTab("today"); };
 
     // Sub-tabs in List tab
