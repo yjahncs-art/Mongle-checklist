@@ -432,6 +432,34 @@
       color: var(--blue);
     }
 
+    /* Category colors: chips, tags, and full task cards */
+    .cat-일상 { background: rgba(255, 138, 61, 0.16); color: #C25900; }
+    .cat-업무 { background: rgba(250, 204, 21, 0.22); color: #8A6500; }
+    .cat-운동 { background: rgba(59, 130, 246, 0.16); color: #1D4ED8; }
+    .cat-개인 { background: rgba(168, 85, 247, 0.16); color: #6D28D9; }
+    .chip.active.cat-일상 { background: #F97316; color: #FFFFFF; }
+    .chip.active.cat-업무 { background: #EAB308; color: #1F1A00; }
+    .chip.active.cat-운동 { background: #3B82F6; color: #FFFFFF; }
+    .chip.active.cat-개인 { background: #8B5CF6; color: #FFFFFF; }
+    .task-item.card-일상 { background: #FFF2E6; border: 1px solid rgba(249, 115, 22, 0.25); }
+    .task-item.card-업무 { background: #FEF9C3; border: 1px solid rgba(234, 179, 8, 0.35); }
+    .task-item.card-운동 { background: #E6F0FF; border: 1px solid rgba(59, 130, 246, 0.26); }
+    .task-item.card-개인 { background: #F3E8FF; border: 1px solid rgba(139, 92, 246, 0.26); }
+    @media (prefers-color-scheme: dark) {
+      .cat-일상 { background: rgba(251, 146, 60, 0.24); color: #FDBA74; }
+      .cat-업무 { background: rgba(250, 204, 21, 0.24); color: #FDE047; }
+      .cat-운동 { background: rgba(96, 165, 250, 0.24); color: #93C5FD; }
+      .cat-개인 { background: rgba(192, 132, 252, 0.24); color: #D8B4FE; }
+      .chip.active.cat-일상 { background: #FB923C; color: #1C1005; }
+      .chip.active.cat-업무 { background: #FACC15; color: #1C1600; }
+      .chip.active.cat-운동 { background: #60A5FA; color: #0B192C; }
+      .chip.active.cat-개인 { background: #C084FC; color: #1A0B2E; }
+      .task-item.card-일상 { background: rgba(249, 115, 22, 0.18); border-color: rgba(251, 146, 60, 0.36); }
+      .task-item.card-업무 { background: rgba(234, 179, 8, 0.17); border-color: rgba(250, 204, 21, 0.34); }
+      .task-item.card-운동 { background: rgba(59, 130, 246, 0.18); border-color: rgba(96, 165, 250, 0.36); }
+      .task-item.card-개인 { background: rgba(139, 92, 246, 0.18); border-color: rgba(192, 132, 252, 0.36); }
+    }
+
     /* Section */
     .section-head {
       display: flex;
@@ -1380,13 +1408,21 @@
       renderAll();
     }
 
+    function catClass(cat) {
+      return ["일상", "업무", "운동", "개인"].includes(cat) ? `cat-${cat}` : "";
+    }
+    function cardCatClass(cat) {
+      return ["일상", "업무", "운동", "개인"].includes(cat) ? `card-${cat}` : "";
+    }
+
     function renderChips(containerId, activeCat, onPick, includeAll = true) {
       const wrap = document.getElementById(containerId);
       const list = includeAll ? ["전체", ...state.categories] : [...state.categories];
       wrap.innerHTML = "";
       list.forEach(c => {
         const b = document.createElement("button");
-        b.className = "chip" + (c === activeCat ? " active" : "");
+        const cc = catClass(c);
+        b.className = "chip" + (cc ? ` ${cc}` : "") + (c === activeCat ? " active" : "");
         b.textContent = c;
         b.onclick = () => onPick(c);
         wrap.appendChild(b);
@@ -1413,7 +1449,8 @@
 
     function buildTaskRow(item, opts = {}) {
       const row = document.createElement("div");
-      row.className = "task-item" + (item.done ? " done" : "");
+      const ccc = cardCatClass(item.cat || "일상");
+      row.className = "task-item" + (ccc ? ` ${ccc}` : "") + (item.done ? " done" : "");
       const subTotal = item.subtasks ? item.subtasks.length : 0;
       const subDone = item.subtasks ? item.subtasks.filter(s => s.done).length : 0;
 
@@ -1426,7 +1463,7 @@
           </div>
           ${item.memo ? `<div class="task-memo-preview">${escapeHtml(item.memo)}</div>` : ""}
           <div class="task-tags">
-            <span class="tag">${escapeHtml(item.cat || "일상")}</span>
+            <span class="tag ${catClass(item.cat || "일상")}">${escapeHtml(item.cat || "일상")}</span>
             ${item.slot && item.slot !== "상관없음" ? `<span class="tag">${escapeHtml(item.slot)}</span>` : ""}
             ${subTotal ? `<span class="tag sub">세부 ${subDone}/${subTotal}</span>` : ""}
             ${item.carryCount ? `<span class="tag carry">이월 ${item.carryCount}회</span>` : ""}
@@ -1579,13 +1616,14 @@
       el.innerHTML = "";
       carry.forEach(item => {
         const row = document.createElement("div");
-        row.className = "task-item";
+        const ccc = cardCatClass(item.cat || "일상");
+        row.className = "task-item" + (ccc ? ` ${ccc}` : "");
         row.innerHTML = `
           <div class="task-body">
             <div class="task-title">${escapeHtml(item.title)}</div>
             <div class="task-tags">
               <span class="tag carry">${formatKoreanDate(item.date)}</span>
-              <span class="tag">${escapeHtml(item.cat || "일상")}</span>
+              <span class="tag ${catClass(item.cat || "일상")}">${escapeHtml(item.cat || "일상")}</span>
               ${item.carryCount ? `<span class="tag carry">이월 ${item.carryCount}회</span>` : ""}
             </div>
           </div>
@@ -1679,12 +1717,13 @@
       listEl.innerHTML = "";
       dayItems.forEach(item => {
         const row = document.createElement("div");
-        row.className = "task-item" + (item.done ? " done" : "");
+        const ccc = cardCatClass(item.cat || "일상");
+        row.className = "task-item" + (ccc ? ` ${ccc}` : "") + (item.done ? " done" : "");
         row.innerHTML = `
           <div class="check-btn">${item.done ? "✓" : ""}</div>
           <div class="task-body">
             <div class="task-title">${escapeHtml(item.title)}</div>
-            <div class="task-tags"><span class="tag">${escapeHtml(item.cat || "일상")}</span></div>
+            <div class="task-tags"><span class="tag ${catClass(item.cat || "일상")}">${escapeHtml(item.cat || "일상")}</span></div>
           </div>
         `;
         listEl.appendChild(row);
@@ -1786,13 +1825,14 @@
         listEl.innerHTML = "";
         state.routines.forEach((r, idx) => {
           const row = document.createElement("div");
-          row.className = "task-item";
+          const ccc = cardCatClass(r.cat || "일상");
+          row.className = "task-item" + (ccc ? ` ${ccc}` : "");
           row.innerHTML = `
             <div class="task-body">
               <div class="task-title">${escapeHtml(r.title)}</div>
               <div class="task-tags">
                 <span class="tag routine">${formatDaysLabel(r.days || [0,1,2,3,4,5,6])}</span>
-                <span class="tag">${escapeHtml(r.cat || "일상")}</span>
+                <span class="tag ${catClass(r.cat || "일상")}">${escapeHtml(r.cat || "일상")}</span>
               </div>
             </div>
             <div style="display:flex;gap:4px;flex:0 0 auto;">
@@ -1816,7 +1856,8 @@
       catWrap.innerHTML = "";
       state.categories.forEach(c => {
         const b = document.createElement("button");
-        b.className = "chip";
+        const cc = catClass(c);
+        b.className = "chip" + (cc ? ` ${cc}` : "");
         b.innerHTML = `${escapeHtml(c)} ${state.categories.length > 1 ? '<span style="opacity:.6;">×</span>' : ""}`;
         b.onclick = async () => {
           if (state.categories.length <= 1) return;
@@ -1871,7 +1912,8 @@
       catWrap.innerHTML = "";
       state.categories.forEach(c => {
         const b = document.createElement("button");
-        b.className = "chip" + (item.cat === c ? " active" : "");
+        const cc = catClass(c);
+        b.className = "chip" + (cc ? ` ${cc}` : "") + (item.cat === c ? " active" : "");
         b.textContent = c;
         b.onclick = () => { item.cat = c; renderDetailChips(item); };
         catWrap.appendChild(b);
